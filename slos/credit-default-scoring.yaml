@@ -1,0 +1,22 @@
+# SLOs for the scoring API in github.com/MuhFawad1/mlops-platform.
+service: credit-default-scoring
+owner: ml-platform
+description: Online credit-default scoring API (FastAPI) serving the champion model.
+slos:
+  - name: availability
+    description: Scoring requests that succeed.
+    objective: 99.9
+    window: 30d
+    sli:
+      ratio:
+        errors: sum(rate(scoring_requests_total{status="error"}[{{window}}]))
+        total: sum(rate(scoring_requests_total[{{window}}]))
+
+  - name: latency
+    description: Scoring requests answered within 100 ms.
+    objective: 99
+    window: 30d
+    sli:
+      latency:
+        histogram: scoring_request_duration_seconds
+        threshold: 0.1
