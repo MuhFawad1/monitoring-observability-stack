@@ -1,0 +1,119 @@
+# Unit tests for the generated llm-gateway rules: synthetic traffic in, alerts out.
+#   promtool test rules tests/promtool/*.test.yml
+rule_files:
+  - ../../generated/prometheus/llm-gateway.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: healthy traffic never alerts
+    interval: 1m
+    input_series:
+      - series: 'llm_gateway_requests_total{status="200"}'
+        values: '0+100x180'
+      - series: 'llm_gateway_requests_total{status="503"}'
+        values: '0x180'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: LlmGatewayAvailabilityFastBurn
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: LlmGatewayAvailabilitySlowBurn
+        exp_alerts: []
+
+  - name: no 5xx series yet reads as zero errors, not missing data
+    interval: 1m
+    input_series:
+      - series: 'llm_gateway_requests_total{status="200"}'
+        values: '0+100x60'
+    promql_expr_test:
+      - expr: slo:sli_error:ratio_rate5m{slo_service="llm-gateway",slo_name="availability"}
+        eval_time: 1h
+        exp_samples:
+          - labels: 'slo:sli_error:ratio_rate5m{slo_service="llm-gateway",slo_name="availability"}'
+            value: 0
+      - expr: slo:burn_rate:ratio_rate5m{slo_service="llm-gateway",slo_name="availability"}
+        eval_time: 1h
+        exp_samples:
+          - labels: 'slo:burn_rate:ratio_rate5m{slo_service="llm-gateway",slo_name="availability"}'
+            value: 0
+
+  - name: a hard outage pages once the 1h window confirms it
+    interval: 1m
+    input_series:
+      - series: 'llm_gateway_requests_total{status="200"}'
+        values: '0+100x240'
+      # Two healthy hours, then about 17% of requests fail.
+      - series: 'llm_gateway_requests_total{status="503"}'
+        values: '0x120 0+20x120'
+    alert_rule_test:
+      # Four minutes in, the 5m window is over threshold but the 1h window is not: no page yet.
+      - eval_time: 125m
+        alertname: LlmGatewayAvailabilityFastBurn
+        exp_alerts: []
+      - eval_time: 160m
+        alertname: LlmGatewayAvailabilityFastBurn
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              slo_service: llm-gateway
+              slo_name: availability
+            exp_annotations:
+              summary: 'llm-gateway availability: error budget burning fast'
+              description: Chat requests that do not fail on the gateway side. 429s from team budgets are policy, not errors. Objective 99.5% over 30d.
+              runbook_url: https://github.com/MuhFawad1/monitoring-observability-stack/blob/main/docs/runbooks/llm-gateway-availability.md
+
+  - name: a steady 2% error rate opens a ticket but never pages
+    interval: 1m
+    input_series:
+      - series: 'llm_gateway_requests_total{status="200"}'
+        values: '0+98x1500'
+      - series: 'llm_gateway_requests_total{status="503"}'
+        values: '0+2x1500'
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: LlmGatewayAvailabilityFastBurn
+        exp_alerts: []
+      - eval_time: 25h
+        alertname: LlmGatewayAvailabilitySlowBurn
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              slo_service: llm-gateway
+              slo_name: availability
+            exp_annotations:
+              summary: 'llm-gateway availability: error budget burning slow'
+              description: Chat requests that do not fail on the gateway side. 429s from team budgets are policy, not errors. Objective 99.5% over 30d.
+              runbook_url: https://github.com/MuhFawad1/monitoring-observability-stack/blob/main/docs/runbooks/llm-gateway-availability.md
+
+  - name: slow upstreams open a latency ticket (paging is disabled for this SLO)
+    interval: 1m
+    input_series:
+      # 80% of upstream calls take longer than 8 seconds.
+      - series: 'llm_gateway_upstream_duration_seconds_bucket{le="8.0"}'
+        values: '0+20x1500'
+      - series: 'llm_gateway_upstream_duration_seconds_count'
+        values: '0+100x1500'
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: LlmGatewayUpstreamLatencySlowBurn
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              slo_service: llm-gateway
+              slo_name: upstream-latency
+            exp_annotations:
+              summary: 'llm-gateway upstream-latency: error budget burning slow'
+              description: Upstream model calls that answer within 8 seconds. Objective 95% over 30d.
+
+  - name: latency within objective stays quiet
+    interval: 1m
+    input_series:
+      - series: 'llm_gateway_upstream_duration_seconds_bucket{le="8.0"}'
+        values: '0+99x1500'
+      - series: 'llm_gateway_upstream_duration_seconds_count'
+        values: '0+100x1500'
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: LlmGatewayUpstreamLatencySlowBurn
+        exp_alerts: []

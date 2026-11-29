@@ -1,0 +1,43 @@
+# Unit tests for the generated credit-default-scoring rules (mlops-platform scoring API).
+rule_files:
+  - ../../generated/prometheus/credit-default-scoring.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: a 99.9% objective pages on a 9% error spike within the hour
+    interval: 1m
+    input_series:
+      - series: 'scoring_requests_total{status="ok"}'
+        values: '0+1000x240'
+      - series: 'scoring_requests_total{status="error"}'
+        values: '0x120 0+100x120'
+    alert_rule_test:
+      - eval_time: 121m
+        alertname: CreditDefaultScoringAvailabilityFastBurn
+        exp_alerts: []
+      - eval_time: 160m
+        alertname: CreditDefaultScoringAvailabilityFastBurn
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              slo_service: credit-default-scoring
+              slo_name: availability
+            exp_annotations:
+              summary: 'credit-default-scoring availability: error budget burning fast'
+              description: Scoring requests that succeed. Objective 99.9% over 30d.
+
+  - name: p99 under 100 ms keeps the latency SLO quiet
+    interval: 1m
+    input_series:
+      - series: 'scoring_request_duration_seconds_bucket{le="0.1"}'
+        values: '0+995x1500'
+      - series: 'scoring_request_duration_seconds_count'
+        values: '0+1000x1500'
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: CreditDefaultScoringLatencyFastBurn
+        exp_alerts: []
+      - eval_time: 25h
+        alertname: CreditDefaultScoringLatencySlowBurn
+        exp_alerts: []
