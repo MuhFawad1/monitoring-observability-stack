@@ -1,0 +1,26 @@
+# SLOs for github.com/MuhFawad1/llm-gateway, using the metrics it exports on :9090.
+service: llm-gateway
+owner: ai-platform
+description: OpenAI-compatible gateway in front of Claude (Claude API, Bedrock, Vertex AI) and Azure OpenAI.
+slos:
+  - name: availability
+    description: Chat requests that do not fail on the gateway side. 429s from team budgets are policy, not errors.
+    objective: 99.5
+    window: 30d
+    sli:
+      ratio:
+        errors: sum(rate(llm_gateway_requests_total{status=~"5.."}[{{window}}]))
+        total: sum(rate(llm_gateway_requests_total[{{window}}]))
+    alerting:
+      runbook_url: https://github.com/MuhFawad1/monitoring-observability-stack/blob/main/docs/runbooks/llm-gateway-availability.md
+
+  - name: upstream-latency
+    description: Upstream model calls that answer within 8 seconds.
+    objective: 95
+    window: 30d
+    sli:
+      latency:
+        histogram: llm_gateway_upstream_duration_seconds
+        threshold: 8
+    alerting:
+      page: false   # slow upstreams are a ticket; availability pages
