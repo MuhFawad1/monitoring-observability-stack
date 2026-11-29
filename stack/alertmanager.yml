@@ -1,0 +1,20 @@
+# Pages and tickets go to different receivers. In a real deployment, wire them to
+# PagerDuty / Opsgenie and Jira / ServiceNow; receivers without integrations just record.
+route:
+  receiver: ticket
+  group_by: [alertname, slo_service]
+  routes:
+    - matchers: ['severity="page"']
+      receiver: page
+      repeat_interval: 1h
+    - matchers: ['severity="ticket"']
+      receiver: ticket
+      repeat_interval: 24h
+receivers:
+  - name: page
+  - name: ticket
+inhibit_rules:
+  # While an SLO is paging, its ticket for the same SLO is noise.
+  - source_matchers: ['severity="page"']
+    target_matchers: ['severity="ticket"']
+    equal: [slo_service, slo_name]
