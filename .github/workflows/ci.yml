@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  toolkit:
+    name: Lint, type-check, test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src
+      - run: uv run pytest
+
+  rules:
+    name: Generated rules are current and pass promtool tests
+    runs-on: ubuntu-latest
+    env:
+      PROMETHEUS_VERSION: "3.16.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - name: Install promtool
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sSfL "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/prometheus-${PROMETHEUS_VERSION}.linux-amd64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/bin" --strip-components=1 "prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Generated files match the specs
+        run: uv run slogen generate slos --check
+      - name: promtool check
+        run: promtool check rules generated/prometheus/*.yml
+      - name: promtool alert tests
+        run: promtool test rules tests/promtool/*.test.yml
+
+  stack:
+    name: Stack smoke test (rules evaluate against llm-gateway)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start the stack
+        working-directory: stack
+        run: docker compose up -d
+      - name: SLI series appear and every rule evaluates
+        run: |
+          query='slo:sli_error:ratio_rate5m{slo_service="llm-gateway",slo_name="availability"}'
+          for _ in $(seq 1 60); do
+            if curl -sf --get localhost:9090/api/v1/query --data-urlencode "query=${query}" | jq -e '.data.result | length == 1' >/dev/null; then
+              break
+            fi
+            sleep 5
+          done
+          curl -sf --get localhost:9090/api/v1/query --data-urlencode "query=${query}" | jq -e '.data.result | length == 1'
+          curl -sf localhost:9090/api/v1/rules | jq -e '[.data.groups[].rules[] | select(.health == "err")] | length == 0'
+          curl -sf localhost:3000/api/dashboards/uid/slo-llm-gateway | jq -e '.dashboard.title == "SLOs: llm-gateway"'
+      - name: Logs on failure
+        if: failure()
+        working-directory: stack
+        run: docker compose logs --tail 50
+      - name: Stop
+        if: always()
+        working-directory: stack
+        run: docker compose down
