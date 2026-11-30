@@ -84,6 +84,18 @@ The generated page alert, for a 99.5% objective:
   labels: {slo_service: llm-gateway, slo_name: availability, severity: page}
 ```
 
+## Install
+
+The generator is published on PyPI as `slo-toolkit`; the command is `slogen`.
+
+```bash
+pip install slo-toolkit        # or: uv tool install slo-toolkit
+slogen validate slos && slogen generate slos
+```
+
+Releases are published from GitHub Actions with trusted publishing, so no PyPI token is
+stored anywhere, and every file carries a signed attestation of the workflow that built it.
+
 ## Quickstart
 
 ```bash
