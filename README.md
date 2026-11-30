@@ -1,6 +1,7 @@
 # monitoring-observability-stack: SLOs as code
 
 [![CI](https://github.com/MuhFawad1/monitoring-observability-stack/actions/workflows/ci.yml/badge.svg)](https://github.com/MuhFawad1/monitoring-observability-stack/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/slo-toolkit)](https://pypi.org/project/slo-toolkit/)
 ![Prometheus 3](https://img.shields.io/badge/prometheus-3.x-E6522C)
 ![Grafana](https://img.shields.io/badge/grafana-13-F46800)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
