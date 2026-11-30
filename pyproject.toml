@@ -1,13 +1,28 @@
 [project]
 name = "slo-toolkit"
-version = "0.1.0"
+version = "0.1.1"
 description = "SLOs as code: generate Prometheus multi-window, multi-burn-rate alerts and Grafana dashboards from YAML, verified with promtool."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 authors = [{ name = "Muhammad Fawad" }]
 keywords = ["slo", "sre", "prometheus", "grafana", "alerting", "error-budget"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Intended Audience :: System Administrators",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: System :: Monitoring",
+  "Typing :: Typed",
+]
 dependencies = ["pydantic>=2.8", "pyyaml>=6.0", "typer>=0.12"]
+
+[project.urls]
+Homepage = "https://github.com/MuhFawad1/monitoring-observability-stack"
+Source = "https://github.com/MuhFawad1/monitoring-observability-stack"
+Issues = "https://github.com/MuhFawad1/monitoring-observability-stack/issues"
+Changelog = "https://github.com/MuhFawad1/monitoring-observability-stack/releases"
 
 [project.scripts]
 slogen = "slo_toolkit.cli:app"
