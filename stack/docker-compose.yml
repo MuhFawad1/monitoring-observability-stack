@@ -6,7 +6,7 @@ name: slo-stack
 
 services:
   gateway:
-    image: ghcr.io/muhfawad1/llm-gateway:0.1.0
+    image: ghcr.io/muhfawad1/llm-gateway:0.1.4
     command: ["-config", "/etc/llm-gateway/config.yaml"]
     volumes:
       - ./gateway.yaml:/etc/llm-gateway/config.yaml:ro
